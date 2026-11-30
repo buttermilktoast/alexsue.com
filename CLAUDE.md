@@ -119,6 +119,10 @@ initializer with the dashboard. The design and the API live in the **merryroll**
   to the MerryRoll API and its photo CDN, the card uses the shared
   `src/analytics.js` GA4 initializer, enabled at the owner's request. Analytics
   runs only in production on the site's domains with a valid measurement ID.
+- **Asking a name:** a visitor without a personal link sees the tree first. Once the opening has
+  finished and the view has been calm for `ASK_AFTER` (no photo, card view or sheet open), "Who's this
+  card for?" asks once (`askWhenSettled`); the "Tap a photo" ring waits until it's answered. The name
+  personalises the greeting and is posted to `POST /visitors`, which the family can read. "Not now" is counted anonymously and leaves "add your name" in the greeting.
 - **Emoji reactions:** under each photo in the lightbox, visitors tap one of a fixed set
   (`REACTION_EMOJI` in `data.js`, the same keys as `REACTIONS` in the merryroll API: warm,
   family-safe, mostly faces, nothing past Emoji 14) and see anonymous counts. Built for phones: the row is

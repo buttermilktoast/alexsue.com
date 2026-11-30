@@ -358,7 +358,7 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 2px sol
 .cta p { margin: 0; font-family: var(--display); font-size: clamp(1.3rem, 3.4vw, 1.8rem); text-wrap: balance; }
 .cta span { display: block; font-family: var(--hand); font-size: 1.4rem; color: var(--ember); }
 
-/* ---- Who's opening the card: asked once, over the loading screen, above the keyboard on a phone ---- */
+/* ---- Who's opening the card: asked once the tree has grown, above the keyboard on a phone ---- */
 .sheet.hello { z-index: 31; bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 14vh); }
 .who {
   pointer-events: auto; padding: 0; border: 0; background: none; cursor: pointer;

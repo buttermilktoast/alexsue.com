@@ -978,7 +978,7 @@ function pickCoach(room) {
 function updateCoach(now) {
   if (!introDone) coach.after = now + 1200;   // let the tree settle first
   const show = !tapped && introDone && now > coach.after && !cardMode && !flying && activeMonth < 0 && !overlayOpen()
-    && $("hello").hidden && $("note").hidden && $("waitlist").hidden;
+    && $("hello").hidden && $("note").hidden && $("waitlist").hidden && !helloPending;
   if (!show) { if (coach.i >= 0) { coach.i = -1; coachEl.classList.add("off"); } return; }
   const room = coachRoom(), was = coach.i;
   if (coach.i < 0 || facing(pols[coach.i].mesh) < 0.45 || !inRoom(toScreen(coachV.copy(pols[coach.i].mesh.position)), room)) coach.i = pickCoach(room);
@@ -1166,7 +1166,8 @@ $("wl-form").addEventListener("submit", async (e) => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// Who's opening the card: asked once, before the tree appears. The name stays in this browser to
+// Who's opening the card: asked once, after the tree has grown and the visitor is looking at it (not a
+// photo, the card or another sheet), so they see what it's for first. The name stays in this browser to
 // greet them, and each new name is posted to the API. Skipping is remembered too ("" in storage),
 // counted once (anonymously), and leaves an "add your name" link in the greeting for later.
 // ---------------------------------------------------------------------------------------------
@@ -1182,10 +1183,24 @@ function greet(name) {
   $("who-sep").textContent = add ? " · " : ", ";
   $("who-wrap").hidden = !name && !add;
 }
-let helloDone = null;
+let helloDone = null, helloPending = false;   // pending: waiting for a calm moment to ask (the coach ring waits too)
+const ASK_AFTER = 1500;   // ms of the tree at rest, after the opening, before the question comes up
+function askWhenSettled() {
+  helloPending = true;
+  let since = 0;
+  const timer = setInterval(() => {
+    const calm = introDone && !cardMode && !flying && !overlayOpen()
+      && $("hello").hidden && $("note").hidden && $("waitlist").hidden;
+    if (!calm) { since = 0; return; }
+    since ||= performance.now();
+    if (performance.now() - since < ASK_AFTER) return;
+    clearInterval(timer); helloPending = false;
+    if (storedName() === null) openHello();
+  }, 250);
+}
 function openHello(change = false) {
   $("hello-name").value = storedName() || "";
-  $("hello-skip").textContent = change ? "Cancel" : "Skip";
+  $("hello-skip").textContent = change ? "Cancel" : "Not now";
   $("hello").hidden = false; $("hello-name").focus();
   return new Promise((res) => (helloDone = res));
 }
@@ -1354,9 +1369,7 @@ async function loadYear(paintedPhotos, paintedCard) {
 }
 
 (async () => {
-  // Ask while the year loads, so the question costs no extra wait. A personal link waits to see who it's for.
   greet(storedName());
-  let hello = !TO && storedName() === null ? openHello() : null;
   const fonts = Promise.all([`36px ${HAND}`, `100px ${DISPLAY}`, `600 34px ${BODY}`].map((f) => document.fonts.load(f)));
   await Promise.race([fonts, new Promise((r) => setTimeout(r, 2000))]);
   const painted = SAMPLE_PHOTOS.map((p) => ({ ...p, source: paintSample(p) }));
@@ -1365,13 +1378,14 @@ async function loadYear(paintedPhotos, paintedCard) {
   $("draft").textContent = year.label ?? "";
   buildCard(year.card.front, year.card.back);
   resize();
-  if (year.recipient) hello = greetRecipient(year.recipient);
-  else if (TO && storedName() === null) hello = openHello();   // a code we don't know: ask, like everyone else
-  await hello;
+  // A personal link opens with the family's note. Everyone else (a code we don't know too) sees the tree
+  // first and is asked their name once it has grown.
+  if (year.recipient) await greetRecipient(year.recipient);
   photoHistory = createPhotoHistory(year.picks);
   buildReactions(year.reactions);
   setPhotos(year.photos);
   requestAnimationFrame(frame);
   $("loading").classList.add("gone");
   setTimeout(() => ($("loading").hidden = true), 700);
+  if (!year.recipient && storedName() === null) askWhenSettled();
 })();

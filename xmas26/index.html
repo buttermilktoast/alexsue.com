@@ -127,15 +127,15 @@
 
 <div class="sheet hello" id="hello" hidden role="dialog" aria-modal="true" aria-labelledby="hello-title" aria-describedby="hello-why">
   <p class="wl-eyebrow">Mele Kalikimaka</p>
-  <h2 id="hello-title">What's your name?</h2>
-  <p id="hello-why">Just so we can greet you properly.</p>
+  <h2 id="hello-title">Who's this card for?</h2>
+  <p id="hello-why">Add your name and we'll write the card out to you.</p>
   <form class="wl-form" id="hello-form" novalidate>
     <label for="hello-name">First name is fine</label>
     <input type="text" id="hello-name" name="name" autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="40">
-    <button class="pill primary" type="submit">Open the card</button>
+    <button class="pill primary" type="submit">Add my name</button>
     <div class="wl-trap" aria-hidden="true"><label for="hello-website">Leave this empty</label><input type="text" id="hello-website" name="website" tabindex="-1" autocomplete="off"></div>
   </form>
-  <div class="row"><button class="pill" id="hello-skip" type="button">Skip</button></div>
+  <div class="row"><button class="pill" id="hello-skip" type="button">Not now</button></div>
 </div>
 
 <div class="sheet hello note" id="note" hidden role="dialog" aria-modal="true" aria-labelledby="note-title">
