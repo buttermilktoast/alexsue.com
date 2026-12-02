@@ -1075,7 +1075,8 @@ function leaveCard() { setCardMode(false); flyHome(); holdRotation(3000); }
 $("btn-flip").addEventListener("click", showCard);
 $("btn-tree").addEventListener("click", leaveCard);
 // Pinching well out from the card counts as leaving it. Zooming in doesn't: that's reading it.
-controls.addEventListener("end", () => { if (cardMode && current().radius > cardView().radius + 1) { setCardMode(false); holdRotation(); } });
+// A tap's own "end" (OrbitControls sends one even while disabled) lands mid-flight, still far out: not a pinch.
+controls.addEventListener("end", () => { if (cardMode && !flying && current().radius > cardView().radius + 1) { setCardMode(false); holdRotation(); } });
 $("btn-replay").addEventListener("click", () => { setCardMode(false); activeMonth = -1; monthLit.clear(); buildMonths(); updateHint(); startIntro(); });
 
 // The months and (on a phone) the tools scroll sideways; fade the edge that has more to show.
