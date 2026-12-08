@@ -190,6 +190,14 @@ initializer with the dashboard. The design and the API live in the **merryroll**
   Quick Look for a moment. three r160's exporter mistypes two shader inputs, which fails
   `usdchecker --arkit`; `fixUsda` retypes them. Check a change with `usdchecker --arkit` (macOS ships
   it) on a file exported from the page. Nothing from the camera leaves the phone.
+  Android's session does what Quick Look can't, through `createArStage` (no WebXR in it, so it can be
+  rendered on a desktop to look at): the tree grows up out of the floor turning, the lights come on
+  bottom to top and twinkle with a glow, the star shines, and snow falls round it (following the
+  page's Snow toggle; slower with reduced motion, and no grow or twinkle). A tap on a photo
+  (`pickPhoto`, with a near miss going to the photo closest to the tap's line) opens the page's own
+  lightbox, reactions and all: `#lightbox` is moved into `#ar-overlay`, the WebXR dom-overlay root,
+  for the session and put back after. A tap on the floor moves the tree; a tap on the overlay's
+  own elements never reaches the scene (`beforexrselect`).
 - "Get the app" posts to the API's `POST /waitlist`. The API's CORS list allows
   `https://alexsue.com` and `http://localhost:5173` only, so test locally on
   5173 (`npm run dev`, or `npx vite preview --port 5173`).

@@ -8,7 +8,7 @@ import "./style.css";
 import { initAnalytics } from "../analytics.js";
 import { API_BASE, YEAR, TREE_PHOTOS, fetchCard, photosFromApi, createPhotoHistory, cardFaces, dayOf, previewLabel, cleanName, codeFromSearch, recipientFromApi, withoutCode, durationText, reactionsFromApi, createReactionMemory, postReaction, splitReactions, reactionRow, reactionTally, REACTION_EMOJI, REACTION_NAMES } from "./data.js";
 import { HAND, DISPLAY, BODY, SAMPLE_PHOTOS, paintSample, sampleCard, rng, hash, lin, drawCover, sizeOf } from "./samples.js";
-import { arMode, buildArModel, branchTexture, disposeArModel, usdzBlob, openQuickLook, startWebXR } from "./ar.js";
+import { arMode, buildArModel, branchTexture, disposeArModel, usdzBlob, openQuickLook, createArStage, startWebXR } from "./ar.js";
 
 // A personal link (?to=auntiesu) greets that person and shows the family's note to them.
 const TO = codeFromSearch(location.search);
@@ -1334,7 +1334,7 @@ addEventListener("resize", resize);
 // Driven by renderer.setAnimationLoop, so the same loop carries on inside an Android AR session, where
 // the window's requestAnimationFrame stops. There the page's own tree is hidden and only AR draws.
 function frame(now, xrFrame) {
-  if (arSession) { arSession.update(xrFrame); renderer.render(scene, camera); return; }
+  if (arSession) { arSession.update(xrFrame, now); renderer.render(scene, camera); return; }
   const t = now / 1000, e = (now - introStart) / 1000;
   runTweens(now);
   updateIntro(e);
@@ -1398,13 +1398,23 @@ async function openAr() {
       label.textContent = "Getting the tree ready…";
       openQuickLook(await usdzUrl());
     } else {
-      const built = arModel();
+      // The photo viewer (and its reactions) goes over the camera with the AR overlay, so a photo
+      // tapped on the tree opens there, and comes home after.
+      const built = arModel(), lb = $("lightbox"), lbHome = [lb.parentNode, lb.nextSibling];
+      const stage = createArStage({ model: built.model, snow: snowOn, reduce: REDUCE });
       setCardMode(false); holdRotation(0);
       tree.visible = card.visible = false;
       const fog = scene.fog; scene.fog = null;
-      const restore = () => { arSession = null; tree.visible = card.visible = true; scene.fog = fog; resize(); holdRotation(); };
+      $("ar-overlay").appendChild(lb);
+      const restore = () => {
+        arSession = null;
+        if (!lb.hidden) closeLightbox();
+        lbHome[0].insertBefore(lb, lbHome[1]);
+        stage.dispose();
+        tree.visible = card.visible = true; scene.fog = fog; resize(); holdRotation();
+      };
       try {
-        arSession = await startWebXR({ renderer, scene, model: built.model, overlay: $("ar-overlay"), hint: $("ar-hint"), onEnd: restore });
+        arSession = await startWebXR({ renderer, scene, stage, overlay: $("ar-overlay"), hint: $("ar-hint"), onPhoto: (i) => openLightbox(i), onEnd: restore });
       } catch (e) {
         restore();
         throw e;

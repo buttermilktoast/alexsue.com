@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { AR_HEIGHT, quickLookCandidate, arMode, buildArModel, fixUsda } from './ar.js'
+import { AR_HEIGHT, quickLookCandidate, arMode, buildArModel, fixUsda, pickPhoto } from './ar.js'
 
 const SAFARI_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1'
 const CHROME_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/142.0 Mobile/15E148 Safari/604.1'
@@ -102,4 +102,24 @@ test('buildArModel: branches are one alpha-cut mesh, out to the photos\' ring wi
   let reach = 0
   for (let i = 0; i < pos.count; i++) reach = Math.max(reach, Math.hypot(pos.getX(i), pos.getZ(i)))
   assert.ok(reach > 1.95 * 0.95 && reach < 1.95 * 1.12, `branches reach ${reach}`)
+})
+
+test('pickPhoto: a tap on a photo opens it, a near miss on the branches opens the nearest, the floor is the floor', () => {
+  const root = model()
+  const meshes = []
+  root.traverse((o) => { if (o.isMesh) meshes.push(o) })
+  const ray = (from, dir) => new THREE.Raycaster(new THREE.Vector3(...from), new THREE.Vector3(...dir).normalize())
+  const at = (i) => meshes.find((m) => m.userData.photo === i).getWorldPosition(new THREE.Vector3())
+
+  // Straight at photo 0 and photo 3 from a metre out in front of each.
+  const p0 = at(0)
+  assert.equal(pickPhoto(meshes, ray([p0.x, p0.y, p0.z + 1], [0, 0, -1])), 0)
+  const p3 = at(3), out = new THREE.Vector3(p3.x, 0, p3.z).normalize()
+  assert.equal(pickPhoto(meshes, ray([p3.x + out.x, p3.y, p3.z + out.z], [-out.x, 0, -out.z])), 3)
+  // A few centimetres off photo 0, onto the branches beside it.
+  assert.equal(pickPhoto(meshes, ray([p0.x + 0.06, p0.y + 0.05, p0.z + 1], [0, 0, -1])), 0)
+  // Down onto the star: the tree, but no photo within reach.
+  assert.equal(pickPhoto(meshes, ray([0, AR_HEIGHT + 1, 0], [0, -1, 0])), -1)
+  // Past the tree, at the floor beside it.
+  assert.equal(pickPhoto(meshes, ray([2, 1, 2], [0, -1, 0])), null)
 })

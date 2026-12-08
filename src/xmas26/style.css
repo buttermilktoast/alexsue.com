@@ -458,3 +458,5 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 2px sol
   background: rgba(8, 19, 15, 0.72); color: var(--paper); font-size: 0.9rem; text-align: center;
 }
 #btn-ar[aria-busy="true"] { opacity: 0.7; cursor: progress; }
+.ar-overlay .lightbox { pointer-events: auto; }   /* the photo viewer, moved over the camera during AR */
+.ar-overlay:has(.lightbox:not([hidden])) .ar-hint { visibility: hidden; }
