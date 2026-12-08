@@ -176,28 +176,34 @@ initializer with the dashboard. The design and the API live in the **merryroll**
 - **Hiding the words and buttons:** the expand button top right (or `H`) fades the
   masthead, dock and version stamp, and turns into a collapse button that brings them back, so nothing covers the tree; `framing()` then reserves no room for them, and a view at
   home glides to fill the screen. It isn't remembered, so the next visit opens with the greeting.
-- **In your room (AR):** `src/xmas26/ar.js` stands the page's tree on the visitor's floor, star tip
-  `AR_HEIGHT` (1.8 m) up, looking as it does on the page: no trunk or branches (a solid tree and a
-  branched one were tried; the family wanted the page's). The button shows only where AR works
-  (`arMode`). **Android** (WebXR `immersive-ar`): the page's own `tree` and `card` are moved into the
-  room (`createArStage`, which converts page units to metres and puts them back after), so the intro,
-  twinkling lights and spinning star are the page's, run from the render loop's AR branch; the intro
-  replays the first time the tree is stood on the floor. Snow falls round it (the page's Snow toggle;
-  slower with reduced motion). `dressForAr` draws the needle haze solid and brighter (`HAZE_BOOST`) and
-  turns down the floor glow, because additive glows vanish or burn white over a lit room. A tap on a
-  photo (`pickPhoto`: only photos facing you; a near miss into the tree goes to the photo closest to
+- **In your room (AR):** `src/xmas26/ar.js` stands the family's tree on the visitor's floor, star tip
+  `AR_HEIGHT` (1.8 m) up: the page's photo spiral, lights, star and card on a fir tree of drooping
+  branches. Three looks were tried on a phone: a solid cone read as a plastic toy, and the page's own
+  needle haze read as empty in a lit room (the page's dark background does half its work), so the
+  branches stay. They're built as games build trees (`buildFoliage`, shared by both phones): cards with
+  painted needles cut out by alpha (`branchTexture`, `branchGeometry`) around a needled core, on a
+  trunk. The card stands on the floor at the front (`cardSpot`), where the branches don't hide it.
+  The button shows only where AR works (`arMode`). **Android** (WebXR `immersive-ar`): the page's own
+  `tree` and `card` go into the room with the foliage (`createArStage` converts page units to metres and
+  puts them back after); `dressForAr` hides the needle haze, turns down the floor glow and moves the
+  card, so the intro (photos fly out of the card, `introFrom`), twinkling lights and spinning star are
+  the page's, run from the render loop's AR branch; the intro replays the first time the tree is stood
+  on the floor. Snow falls round it (the page's Snow toggle; slower with reduced motion). The fairy
+  lights are glowing points, sized in screen terms rather than by their object's scale or the camera's
+  view, so `sizeForAr` resizes them every AR frame (`arPointSize`) and lifts them (`AR_LIFT`): at the
+  page's sizes they ran into a white band on a phone, at the page's proportions they're faint. A tap on
+  a photo (`pickPhoto`: only photos facing you; a near miss into the tree goes to the photo closest to
   the tap's line; a tap outside the tree's bounds is for the floor and moves it) opens the page's own
   lightbox, reactions and all, moved into `#ar-overlay` (the WebXR dom-overlay root) for the session.
   The render loop runs through `renderer.setAnimationLoop` so it carries on inside a session, and
   three.js leaves the phone camera's field of view on the page camera, so it's restored after.
-  **iPhone** (AR Quick Look; Safari has no WebXR AR): `buildArModel` remakes the tree as a USDZ, which
-  carries only single-material `MeshStandardMaterial` meshes: the haze becomes tiny solid specks (one
-  mesh, coloured through a UV strip), the light sprites become bulbs on a wire, the star is two crossed,
-  and photos are unlit (black diffuse, the photo as emissive map). It's made ahead, after the intro,
-  because Safari only lets a tap open Quick Look for a moment. three r160's exporter mistypes two shader
-  inputs, which fails `usdchecker --arkit`; `fixUsda` retypes them. Check a change with
-  `usdchecker --arkit` (macOS ships it) on a file exported from the page. Nothing from the camera
-  leaves the phone.
+  **iPhone** (AR Quick Look; Safari has no WebXR AR): `buildArModel` makes the same tree as a USDZ,
+  which carries only single-material `MeshStandardMaterial` meshes: the light sprites become bulbs on a
+  wire, the star is two crossed, and photos are unlit (black diffuse, the photo as emissive map). It's
+  made ahead, after the intro, because Safari only lets a tap open Quick Look for a moment. three
+  r160's exporter mistypes two shader inputs, which fails `usdchecker --arkit`; `fixUsda` retypes them.
+  Check a change with `usdchecker --arkit` (macOS ships it) on a file exported from the page. Nothing
+  from the camera leaves the phone.
 - "Get the app" posts to the API's `POST /waitlist`. The API's CORS list allows
   `https://alexsue.com` and `http://localhost:5173` only, so test locally on
   5173 (`npm run dev`, or `npx vite preview --port 5173`).

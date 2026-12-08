@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { AR_HEIGHT, quickLookCandidate, arMode, buildArModel, fixUsda, pickPhoto } from './ar.js'
+import { AR_HEIGHT, quickLookCandidate, arMode, buildArModel, buildFoliage, cardSpot, fixUsda, pickPhoto, arScale, arPointSize } from './ar.js'
 
 const SAFARI_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1'
 const CHROME_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/142.0 Mobile/15E148 Safari/604.1'
@@ -32,6 +32,7 @@ test('arMode: WebXR first, then Quick Look, else none', async () => {
 })
 
 // The page's tree in miniature: the same shape constants as main.js.
+const SHAPE = { bottom: -0.2, top: 3.3, rBottom: 1.95, rTop: 0.2, ground: -1.75 }
 function model({ withCard = true, n = 12 } = {}) {
   const tex = new THREE.Texture()
   const polaroids = Array.from({ length: n }, (_, i) => {
@@ -39,27 +40,17 @@ function model({ withCard = true, n = 12 } = {}) {
     return { texture: tex, pos: new THREE.Vector3(r * Math.sin(a), y, r * Math.cos(a)), quat: new THREE.Quaternion(), scale: 0.8 }
   })
   const lights = Array.from({ length: 40 }, (_, k) => ({ pos: [Math.sin(k), -0.2 + k * 0.08, Math.cos(k)], color: [1, 0.72, 0.36] }))
-  const haze = { positions: new Float32Array([0, 0, 0, 0.5, 1, 0.2, -0.3, 2.5, 0.1]), colors: new Float32Array([0.03, 0.14, 0.08, 0.05, 0.22, 0.13, 0.07, 0.3, 0.18]) }
   const star = { geometry: new THREE.BoxGeometry(0.48, 0.48, 0.09), y: 3.68 }
-  const card = withCard ? { front: tex, back: tex, w: 1.54, h: 1.1, y: -1.12 } : null
-  return buildArModel({ ground: -1.75, polaroids, polaroidSize: [0.42, 0.51], haze, lights, star, card })
+  const card = withCard ? { front: tex, back: tex, w: 1.54, h: 1.1 } : null
+  return buildArModel({ shape: SHAPE, polaroids, polaroidSize: [0.42, 0.51], lights, star, card, branch: { card: new THREE.Texture(), fill: new THREE.Texture() } })
 }
 
-test('buildArModel: a real tree\'s height, on the floor', () => {
+test('buildArModel: a real tree\'s height, standing on the floor', () => {
   for (const withCard of [true, false]) {
     const box = new THREE.Box3().setFromObject(model({ withCard }))
     assert.ok(Math.abs(box.max.y - AR_HEIGHT) < 1e-6, `top ${box.max.y}`)
-    assert.ok(box.min.y >= 0 && box.min.y < (withCard ? 0.05 : 1), `bottom ${box.min.y}`)
+    assert.ok(Math.abs(box.min.y) < 0.01, `bottom ${box.min.y}`)
   }
-})
-
-test('buildArModel: the page\'s tree, not a solid one: no trunk, no branches, nothing big and green', () => {
-  model().traverse((o) => {
-    if (!o.isMesh || o.userData.haze || o.geometry.type === 'TubeGeometry') return   // the haze and the light strand's wire run the tree's length
-    o.geometry.computeBoundingSphere()
-    const r = o.geometry.boundingSphere.radius
-    assert.ok(r < 1, `${o.geometry.type} of radius ${r}`)
-  })
 })
 
 test('buildArModel: everything Quick Look can show (single-sided MeshStandardMaterial meshes, no sprites or points)', () => {
@@ -76,27 +67,34 @@ test('buildArModel: everything Quick Look can show (single-sided MeshStandardMat
   assert.ok(meshes > 12 * 2)
 })
 
-test('buildArModel: photos, the card and the needle haze show as themselves, unlit', () => {
-  const lit = []
-  model().traverse((o) => { if (o.isMesh && o.material.emissiveMap) lit.push(o.material) })
-  assert.equal(lit.length, 12 + 2 + 1, 'every polaroid, both sides of the card, the haze')
-  for (const m of lit) {
+test('buildArModel: photos and the card show as themselves, unlit', () => {
+  const faces = []
+  model().traverse((o) => { if (o.isMesh && o.material.emissiveMap) faces.push(o.material) })
+  assert.equal(faces.length, 12 + 2, 'every polaroid and both sides of the card')
+  for (const m of faces) {
     assert.equal(m.map, null)
     assert.equal(m.color.getHex(), 0x000000)
     assert.equal(m.emissive.getHex(), 0xffffff)
   }
 })
 
-test('buildArModel: the haze is one mesh, a speck at each of the page\'s needle points, darker points darker', () => {
-  const specks = []
-  model().traverse((o) => { if (o.userData.haze) specks.push(o) })
-  assert.equal(specks.length, 1)
-  const g = specks[0].geometry, pos = g.attributes.position, uv = g.attributes.uv
-  assert.equal(pos.count, 3 * 6)
-  assert.equal(g.index.count, 3 * 24)
-  const centre = (i) => [0, 1, 2].map((c) => { let t = 0; for (let v = 0; v < 6; v++) t += pos.array[(i * 6 + v) * 3 + c]; return t / 6 })
-  assert.deepEqual(centre(1).map((x) => +x.toFixed(4)), [0.5, 1, 0.2])
-  assert.ok(uv.getX(0) < uv.getX(6) && uv.getX(6) < uv.getX(12), 'the strip runs dark to bright')
+test('buildFoliage: a trunk on the floor, and branches as one alpha-cut mesh out to the photos\' ring with a fir\'s skirt', () => {
+  const f = buildFoliage(SHAPE, { card: new THREE.Texture(), fill: new THREE.Texture() })
+  f.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(f)
+  assert.ok(Math.abs(box.min.y - SHAPE.ground) < 1e-6, 'the trunk stands on the floor')
+  const cut = f.children.filter((o) => o.material.alphaTest > 0)
+  assert.equal(cut.length, 1)
+  const pos = cut[0].geometry.attributes.position
+  let reach = 0
+  for (let i = 0; i < pos.count; i++) reach = Math.max(reach, Math.hypot(pos.getX(i), pos.getZ(i)))
+  assert.ok(reach > 1.95 * 0.95 && reach < 1.95 * 1.12, `branches reach ${reach}`)
+})
+
+test('cardSpot: the card stands on the floor in front of the branches', () => {
+  const spot = cardSpot(SHAPE, 1.1)
+  assert.ok(Math.abs(spot.y - 1.1 / 2 - SHAPE.ground) < 0.01)
+  assert.ok(spot.z > 1.95 * 0.9)
 })
 
 test('fixUsda: retypes the texture reader inputs that fail usdchecker --arkit, and nothing else', () => {
@@ -134,4 +132,15 @@ test('pickPhoto: a photo hit, a near miss into the tree, a miss into the tree, a
   assert.equal(tap([3, 0.5, 3], [0, -1, 0]), null, 'the floor beside the tree')
   photos[0].visible = false
   assert.equal(tap([0, 1, 3], [0, 0, -1]), -1, 'a photo not yet hung (mid-intro) can\'t be tapped, nor the back of the one behind it')
+})
+
+test('arPointSize: a glowing point keeps its size against the tree, however the tree is scaled and the camera sees', () => {
+  const tan = (deg) => Math.tan((deg / 2) * Math.PI / 180)
+  // The page itself: no scaling, the page's own camera.
+  assert.ok(Math.abs(arPointSize(0.13, { scale: 1, pageTanHalf: tan(42), projection5: 1 / tan(42) }) - 0.13) < 1e-12)
+  // In AR: the tree a third the size, a phone camera seeing 65° high. Point and tree shrink alike on screen.
+  const scale = arScale(-1.75, 3.94), size = arPointSize(0.13, { scale, pageTanHalf: tan(42), projection5: 1 / tan(65) })
+  const onScreen = (worldOrPointSize, isPoint, fov) => isPoint ? worldOrPointSize : worldOrPointSize / tan(fov)   // relative to screen height at a set distance
+  assert.ok(Math.abs(onScreen(size, true, 65) / onScreen(0.42 * scale, false, 65) - onScreen(0.13, true, 42) / onScreen(0.42, false, 42)) < 1e-9, 'a light beside a polaroid looks as it does on the page')
+  assert.ok(size < 0.13 / 4, `${size}: the page's size would be over four times too big`)
 })
