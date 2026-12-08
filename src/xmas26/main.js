@@ -8,6 +8,7 @@ import "./style.css";
 import { initAnalytics } from "../analytics.js";
 import { API_BASE, YEAR, TREE_PHOTOS, fetchCard, photosFromApi, createPhotoHistory, cardFaces, dayOf, previewLabel, cleanName, codeFromSearch, recipientFromApi, withoutCode, durationText, reactionsFromApi, createReactionMemory, postReaction, splitReactions, reactionRow, reactionTally, REACTION_EMOJI, REACTION_NAMES } from "./data.js";
 import { HAND, DISPLAY, BODY, SAMPLE_PHOTOS, paintSample, sampleCard, rng, hash, lin, drawCover, sizeOf } from "./samples.js";
+import { arMode, buildArModel, disposeArModel, usdzBlob, openQuickLook, startWebXR } from "./ar.js";
 
 // A personal link (?to=auntiesu) greets that person and shows the family's note to them.
 const TO = codeFromSearch(location.search);
@@ -1318,6 +1319,7 @@ function animatePolaroids(t) {
 }
 
 function resize() {
+  if (renderer.xr.isPresenting) return;   // the AR session owns the canvas; leaving it calls this again
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); initSnow();
   if (introDone && !flying && !overlayOpen()) {
@@ -1329,8 +1331,10 @@ function resize() {
 }
 addEventListener("resize", resize);
 
-function frame(now) {
-  requestAnimationFrame(frame);
+// Driven by renderer.setAnimationLoop, so the same loop carries on inside an Android AR session, where
+// the window's requestAnimationFrame stops. There the page's own tree is hidden and only AR draws.
+function frame(now, xrFrame) {
+  if (arSession) { arSession.update(xrFrame); renderer.render(scene, camera); return; }
   const t = now / 1000, e = (now - introStart) / 1000;
   runTweens(now);
   updateIntro(e);
@@ -1342,6 +1346,76 @@ function frame(now) {
   updateCoach(now);
   drawSnow(t);
 }
+
+// ---------------------------------------------------------------------------------------------
+// "In your room" (ar.js): the tree on the visitor's floor. The button shows only on a device that can:
+// AR Quick Look on an iPhone, WebXR on Android. The model is made from the tree on screen, once per
+// tree. On an iPhone the USDZ file is made ahead, once the tree has grown, so a tap opens Quick Look
+// at once: Safari only lets a tap open it for a moment, and making the file takes a second or two.
+// ---------------------------------------------------------------------------------------------
+let arKind = null, arSession = null, arBuilt = null;   // arBuilt: { tree, model, usdz: Promise<url> }
+
+async function offerAr() {
+  arKind = await arMode();
+  if (!arKind) return;
+  $("btn-ar").hidden = false;
+  stripFade($("tools"));
+  if (arKind === "quicklook") setTimeout(() => usdzUrl().catch(() => {}), 6000);
+}
+
+function usdzUrl() {
+  const built = arModel();
+  built.usdz ??= usdzBlob(built.model).then((b) => URL.createObjectURL(b));
+  built.usdz.catch(() => { if (arBuilt === built) built.usdz = null; });   // a failed try can be retried
+  return built.usdz;
+}
+
+function arModel() {
+  if (arBuilt?.tree === tree) return arBuilt;
+  if (arBuilt) { disposeArModel(arBuilt.model); arBuilt.usdz?.then((u) => URL.revokeObjectURL(u), () => {}); }
+  const pos = garland.points.geometry.attributes.position.array;
+  const lights = garland.meta.map((_, k) => ({ pos: [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], color: [...garland.base.subarray(k * 3, k * 3 + 3)] }));
+  const model = buildArModel({
+    shape: { bottom: TREE_B, top: TREE_T, rBottom: R_B, rTop: R_T, ground: CARD_Y - CARD_H / 2 },
+    polaroids: pols.map((p) => ({ texture: p.texture, pos: p.home.pos, quat: p.home.quat, scale: p.home.scale })),
+    polaroidSize: [0.42, 0.42 * (PH / PW)],
+    lights,
+    star: { geometry: star.children[0].geometry, y: star.position.y },
+    card: cardMesh && { front: cardMesh.material[4].map, back: cardMesh.material[5].map, w: cardMesh.userData.w, h: cardMesh.userData.h },
+  });
+  return (arBuilt = { tree, model, usdz: null });
+}
+
+async function openAr() {
+  const btn = $("btn-ar");
+  if (btn.getAttribute("aria-busy") === "true" || arSession) return;
+  btn.setAttribute("aria-busy", "true");
+  const label = $("btn-ar-label"), text = label.textContent;
+  try {
+    if (arKind === "quicklook") {
+      label.textContent = "Getting the tree ready…";
+      openQuickLook(await usdzUrl());
+    } else {
+      const built = arModel();
+      setCardMode(false); holdRotation(0);
+      tree.visible = card.visible = false;
+      const fog = scene.fog; scene.fog = null;
+      const restore = () => { arSession = null; tree.visible = card.visible = true; scene.fog = fog; resize(); holdRotation(); };
+      try {
+        arSession = await startWebXR({ renderer, scene, model: built.model, overlay: $("ar-overlay"), hint: $("ar-hint"), onEnd: restore });
+      } catch (e) {
+        restore();
+        throw e;
+      }
+    }
+  } catch (e) {
+    console.warn("Couldn't open AR:", e);
+  } finally {
+    label.textContent = text;
+    btn.removeAttribute("aria-busy");
+  }
+}
+$("btn-ar").addEventListener("click", openAr);
 
 // ---------------------------------------------------------------------------------------------
 // Boot: the family's year from the API. Until the collection has photos and the card images are set,
@@ -1385,8 +1459,9 @@ async function loadYear(paintedPhotos, paintedCard) {
   photoHistory = createPhotoHistory(year.picks);
   buildReactions(year.reactions);
   setPhotos(year.photos);
-  requestAnimationFrame(frame);
+  renderer.setAnimationLoop(frame);
   $("loading").classList.add("gone");
   setTimeout(() => ($("loading").hidden = true), 700);
   if (!year.recipient && storedName() === null) askWhenSettled();
+  offerAr();
 })();

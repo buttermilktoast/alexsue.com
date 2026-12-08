@@ -46,6 +46,11 @@
         <span id="btn-flip-label">See our card</span>
       </button>
       <button class="pill" id="btn-tree" type="button" hidden>Back to the tree</button>
+      <!-- Shown only where AR works (ar.js): AR Quick Look on an iPhone, WebXR on Android. -->
+      <button class="pill" id="btn-ar" type="button" title="See the tree standing in your room" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5 14 5v6l-6 3.5L2 11V5z"/><path d="M2 5l6 3.5L14 5M8 8.5v6"/></svg>
+        <span id="btn-ar-label">In your room</span>
+      </button>
       <button class="pill" id="btn-all" type="button">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5"/><rect x="9" y="1.5" width="5.5" height="5.5"/><rect x="1.5" y="9" width="5.5" height="5.5"/><rect x="9" y="9" width="5.5" height="5.5"/></svg>
         All photos
@@ -66,6 +71,12 @@
   </div>
 
   <div id="loading"><p>Hanging the photos…</p></div>
+</div>
+
+<!-- Over the camera during an Android AR session (WebXR dom-overlay). -->
+<div class="ar-overlay" id="ar-overlay" hidden>
+  <button class="round ar-close" type="button" data-ar-close aria-label="Leave AR">✕</button>
+  <p class="ar-hint" id="ar-hint" role="status" aria-live="polite"></p>
 </div>
 
 <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lb-caption">

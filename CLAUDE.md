@@ -15,6 +15,7 @@ node --test src/composables/useLiveStatus.test.mjs   # front-end pure logic
 node --test src/composables/useSky.test.mjs          # solar position and sky palette
 node --test infra/lambda/status.test.mjs             # Lambda status computation
 node --test src/xmas26/data.test.mjs                 # the family card's data loading
+node --test src/xmas26/ar.test.mjs                   # the family card's AR model
 python3 -m unittest discover -s infra/feeds          # /home/ headline collection
 node --test --test-name-pattern='wall-clock slots' src/composables/useLiveStatus.test.mjs   # single test
 ```
@@ -175,6 +176,18 @@ initializer with the dashboard. The design and the API live in the **merryroll**
 - **Hiding the words and buttons:** the expand button top right (or `H`) fades the
   masthead, dock and version stamp, and turns into a collapse button that brings them back, so nothing covers the tree; `framing()` then reserves no room for them, and a view at
   home glides to fill the screen. It isn't remembered, so the next visit opens with the greeting.
+- **In your room (AR):** `src/xmas26/ar.js` stands the tree on the visitor's floor at real height
+  (`AR_HEIGHT`, 1.8 m). The button shows only where AR works (`arMode`): WebXR `immersive-ar` on
+  Android Chrome, which draws this page's renderer over the camera (tap the floor to place it), and
+  AR Quick Look on iPhones (Safari has no WebXR AR), which is handed a USDZ file made in the browser.
+  Both show one model, `buildArModel`, made from the tree on screen: USDZ carries only
+  single-material `MeshStandardMaterial` meshes, so the sprites and point clouds become cone tiers, a
+  trunk and bulbs, and photos are unlit (black diffuse, the photo as emissive map) so they look the same
+  in both. The render loop runs through `renderer.setAnimationLoop` so it carries on inside a WebXR
+  session. On an iPhone the USDZ is made ahead, after the intro, because Safari only lets a tap open
+  Quick Look for a moment. three r160's exporter mistypes two shader inputs, which fails
+  `usdchecker --arkit`; `fixUsda` retypes them. Check a change with `usdchecker --arkit` (macOS ships
+  it) on a file exported from the page. Nothing from the camera leaves the phone.
 - "Get the app" posts to the API's `POST /waitlist`. The API's CORS list allows
   `https://alexsue.com` and `http://localhost:5173` only, so test locally on
   5173 (`npm run dev`, or `npx vite preview --port 5173`).

@@ -447,3 +447,14 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 2px sol
   .coach-ring::after, .lb-step.beckon { animation: none; }
   .pol, #loading, .mast, .dock, .version { transition: none !important; }
 }
+
+/* AR (ar.js): the overlay over the camera on Android, and the AR button while the model is being made. */
+.ar-overlay { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+.ar-overlay[hidden] { display: none; }
+.ar-close { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; pointer-events: auto; }
+.ar-hint {
+  position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  max-width: calc(100% - 32px); margin: 0; padding: 0.6rem 1rem; border-radius: 999px;
+  background: rgba(8, 19, 15, 0.72); color: var(--paper); font-size: 0.9rem; text-align: center;
+}
+#btn-ar[aria-busy="true"] { opacity: 0.7; cursor: progress; }
