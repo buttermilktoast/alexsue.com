@@ -8,7 +8,7 @@ import "./style.css";
 import { initAnalytics } from "../analytics.js";
 import { API_BASE, YEAR, TREE_PHOTOS, fetchCard, photosFromApi, createPhotoHistory, cardFaces, dayOf, previewLabel, cleanName, codeFromSearch, recipientFromApi, withoutCode, durationText, reactionsFromApi, createReactionMemory, postReaction, splitReactions, reactionRow, reactionTally, REACTION_EMOJI, REACTION_NAMES } from "./data.js";
 import { HAND, DISPLAY, BODY, SAMPLE_PHOTOS, paintSample, sampleCard, rng, hash, lin, drawCover, sizeOf } from "./samples.js";
-import { arMode, buildArModel, branchTexture, disposeArModel, usdzBlob, openQuickLook, createArStage, startWebXR } from "./ar.js";
+import { arMode, buildArModel, disposeArModel, usdzBlob, openQuickLook, createArStage, startWebXR, HAZE_BOOST } from "./ar.js";
 
 // A personal link (?to=auntiesu) greets that person and shows the family's note to them.
 const TO = codeFromSearch(location.search);
@@ -119,7 +119,7 @@ const glowTex = (() => {
 // A new photo glows gold behind its polaroid, so it can be found from across the tree; the dot on the
 // polaroid only reads up close. One material, so the pulse is one opacity change a frame.
 let newGlow = null;
-let photos = [], pols = [], tree = null, garland = null, star = null, card = null, cardMesh = null;
+let photos = [], pols = [], tree = null, garland = null, haze = null, floorGlow = null, star = null, card = null, cardMesh = null;
 const paperMat = new THREE.MeshLambertMaterial({ color: 0xe9e2d4 });
 
 function disposeTree(obj) {
@@ -205,7 +205,8 @@ function buildTree(list) {
   }
   const dg = new THREE.BufferGeometry();
   dg.setAttribute("position", new THREE.BufferAttribute(dp, 3)); dg.setAttribute("color", new THREE.BufferAttribute(dc, 3));
-  tree.add(new THREE.Points(dg, new THREE.PointsMaterial({ size: 0.06, map: glowTex, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending })));
+  haze = new THREE.Points(dg, new THREE.PointsMaterial({ size: 0.06, map: glowTex, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
+  tree.add(haze);
 
   // The star.
   const shape = new THREE.Shape();
@@ -221,7 +222,7 @@ function buildTree(list) {
   const fl = document.createElement("canvas"); fl.width = fl.height = 128; const fc = fl.getContext("2d");
   const fg = fc.createRadialGradient(64, 64, 0, 64, 64, 64); fg.addColorStop(0, "rgba(255,190,110,0.55)"); fg.addColorStop(1, "rgba(255,190,110,0)"); fc.fillStyle = fg; fc.fillRect(0, 0, 128, 128);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fl), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = BOTTOM_Y + 0.12; tree.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.y = BOTTOM_Y + 0.12; tree.add(floor); floorGlow = floor;
 }
 
 // The card: last year's rounded slab, now the present under the tree.
@@ -1334,7 +1335,17 @@ addEventListener("resize", resize);
 // Driven by renderer.setAnimationLoop, so the same loop carries on inside an Android AR session, where
 // the window's requestAnimationFrame stops. There the page's own tree is hidden and only AR draws.
 function frame(now, xrFrame) {
-  if (arSession) { arSession.update(xrFrame, now); renderer.render(scene, camera); return; }
+  if (arSession) {
+    // In the room: the page's own tree, intro, lights and polaroids; no camera moves, no 2D snow.
+    arSession.update(xrFrame, now);
+    const t = now / 1000, e = (now - introStart) / 1000;
+    updateIntro(e);
+    animateLights(t, e);
+    animatePolaroids(t);
+    if (card && !REDUCE) card.position.y = card.userData.baseY + Math.sin(t * 0.9) * 0.025;
+    renderer.render(scene, camera);
+    return;
+  }
   const t = now / 1000, e = (now - introStart) / 1000;
   runTweens(now);
   updateIntro(e);
@@ -1370,22 +1381,36 @@ function usdzUrl() {
   return built.usdz;
 }
 
+// The floor in AR is the page's warm pool under the card; the top is the star's tip.
+const AR_GROUND = BOTTOM_Y + 0.12, AR_TOP = TREE_T + 0.38 + 0.26;
+
 function arModel() {
   if (arBuilt?.tree === tree) return arBuilt;
-  if (arBuilt) { disposeArModel(arBuilt.model, arBuilt.branch); arBuilt.usdz?.then((u) => URL.revokeObjectURL(u), () => {}); }
+  if (arBuilt) { disposeArModel(arBuilt.model); arBuilt.usdz?.then((u) => URL.revokeObjectURL(u), () => {}); }
   const pos = garland.points.geometry.attributes.position.array;
   const lights = garland.meta.map((_, k) => ({ pos: [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], color: [...garland.base.subarray(k * 3, k * 3 + 3)] }));
-  const branch = branchTexture();
   const model = buildArModel({
-    shape: { bottom: TREE_B, top: TREE_T, rBottom: R_B, rTop: R_T, ground: CARD_Y - CARD_H / 2 },
+    ground: AR_GROUND,
     polaroids: pols.map((p) => ({ texture: p.texture, pos: p.home.pos, quat: p.home.quat, scale: p.home.scale })),
     polaroidSize: [0.42, 0.42 * (PH / PW)],
+    haze: { positions: haze.geometry.attributes.position.array, colors: haze.geometry.attributes.color.array },
     lights,
     star: { geometry: star.children[0].geometry, y: star.position.y },
-    card: cardMesh && { front: cardMesh.material[4].map, back: cardMesh.material[5].map, w: cardMesh.userData.w, h: cardMesh.userData.h },
-    branch,
+    card: cardMesh && { front: cardMesh.material[4].map, back: cardMesh.material[5].map, w: cardMesh.userData.w, h: cardMesh.userData.h, y: card.userData.baseY },
   });
-  return (arBuilt = { tree, model, branch, usdz: null });
+  return (arBuilt = { tree, model, usdz: null });
+}
+
+// The page's glows are made for its dark green. Over a lit room the needle haze (faint additive points)
+// would vanish, so in AR it's drawn solid and brighter; the warm pool under the card would burn white on
+// a light floor, so it's turned down.
+function dressForAr(on) {
+  const m = haze.material;
+  m.blending = on ? THREE.NormalBlending : THREE.AdditiveBlending;
+  m.color.setScalar(on ? HAZE_BOOST : 1);
+  m.opacity = on ? 0.9 : 0.8;
+  m.needsUpdate = true;
+  floorGlow.material.opacity = on ? 0.45 : 1;
 }
 
 async function openAr() {
@@ -1398,23 +1423,31 @@ async function openAr() {
       label.textContent = "Getting the tree ready…";
       openQuickLook(await usdzUrl());
     } else {
-      // The photo viewer (and its reactions) goes over the camera with the AR overlay, so a photo
-      // tapped on the tree opens there, and comes home after.
-      const built = arModel(), lb = $("lightbox"), lbHome = [lb.parentNode, lb.nextSibling];
-      const stage = createArStage({ model: built.model, snow: snowOn, reduce: REDUCE });
+      // The page's own tree and card go into the room; the first time they're stood on the floor the
+      // page's intro plays there. The photo viewer (and its reactions) goes over the camera with the AR
+      // overlay, so a photo tapped on the tree opens there. All of it comes home after. three.js leaves
+      // the phone camera's field of view on the page's camera, so that's put back too.
+      const lb = $("lightbox"), lbHome = [lb.parentNode, lb.nextSibling], lens = { fov: camera.fov, zoom: camera.zoom };
       setCardMode(false); holdRotation(0);
-      tree.visible = card.visible = false;
+      const stage = createArStage({ content: [tree, card], ground: AR_GROUND, top: AR_TOP, radius: R_B * 1.1, snow: snowOn, reduce: REDUCE });
       const fog = scene.fog; scene.fog = null;
+      dressForAr(true);
       $("ar-overlay").appendChild(lb);
       const restore = () => {
         arSession = null;
         if (!lb.hidden) closeLightbox();
         lbHome[0].insertBefore(lb, lbHome[1]);
         stage.dispose();
-        tree.visible = card.visible = true; scene.fog = fog; resize(); holdRotation();
+        dressForAr(false);
+        scene.fog = fog;
+        Object.assign(camera, lens);
+        resize(); holdRotation();
       };
       try {
-        arSession = await startWebXR({ renderer, scene, stage, overlay: $("ar-overlay"), hint: $("ar-hint"), onPhoto: (i) => openLightbox(i), onEnd: restore });
+        arSession = await startWebXR({
+          renderer, scene, stage, photos: pols.map((p) => p.mesh), overlay: $("ar-overlay"), hint: $("ar-hint"),
+          onPlace: (first) => { if (first) startIntro(); }, onPhoto: (i) => openLightbox(i), onEnd: restore,
+        });
       } catch (e) {
         restore();
         throw e;
