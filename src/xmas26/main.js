@@ -8,7 +8,7 @@ import "./style.css";
 import { initAnalytics } from "../analytics.js";
 import { API_BASE, YEAR, TREE_PHOTOS, fetchCard, photosFromApi, createPhotoHistory, cardFaces, dayOf, previewLabel, cleanName, codeFromSearch, recipientFromApi, withoutCode, durationText, reactionsFromApi, createReactionMemory, postReaction, splitReactions, reactionRow, reactionTally, REACTION_EMOJI, REACTION_NAMES } from "./data.js";
 import { HAND, DISPLAY, BODY, SAMPLE_PHOTOS, paintSample, sampleCard, rng, hash, lin, drawCover, sizeOf } from "./samples.js";
-import { arMode, buildArModel, disposeArModel, usdzBlob, openQuickLook, startWebXR } from "./ar.js";
+import { arMode, buildArModel, branchTexture, disposeArModel, usdzBlob, openQuickLook, startWebXR } from "./ar.js";
 
 // A personal link (?to=auntiesu) greets that person and shows the family's note to them.
 const TO = codeFromSearch(location.search);
@@ -1372,9 +1372,10 @@ function usdzUrl() {
 
 function arModel() {
   if (arBuilt?.tree === tree) return arBuilt;
-  if (arBuilt) { disposeArModel(arBuilt.model); arBuilt.usdz?.then((u) => URL.revokeObjectURL(u), () => {}); }
+  if (arBuilt) { disposeArModel(arBuilt.model, arBuilt.branch); arBuilt.usdz?.then((u) => URL.revokeObjectURL(u), () => {}); }
   const pos = garland.points.geometry.attributes.position.array;
   const lights = garland.meta.map((_, k) => ({ pos: [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], color: [...garland.base.subarray(k * 3, k * 3 + 3)] }));
+  const branch = branchTexture();
   const model = buildArModel({
     shape: { bottom: TREE_B, top: TREE_T, rBottom: R_B, rTop: R_T, ground: CARD_Y - CARD_H / 2 },
     polaroids: pols.map((p) => ({ texture: p.texture, pos: p.home.pos, quat: p.home.quat, scale: p.home.scale })),
@@ -1382,8 +1383,9 @@ function arModel() {
     lights,
     star: { geometry: star.children[0].geometry, y: star.position.y },
     card: cardMesh && { front: cardMesh.material[4].map, back: cardMesh.material[5].map, w: cardMesh.userData.w, h: cardMesh.userData.h },
+    branch,
   });
-  return (arBuilt = { tree, model, usdz: null });
+  return (arBuilt = { tree, model, branch, usdz: null });
 }
 
 async function openAr() {

@@ -181,8 +181,10 @@ initializer with the dashboard. The design and the API live in the **merryroll**
   Android Chrome, which draws this page's renderer over the camera (tap the floor to place it), and
   AR Quick Look on iPhones (Safari has no WebXR AR), which is handed a USDZ file made in the browser.
   Both show one model, `buildArModel`, made from the tree on screen: USDZ carries only
-  single-material `MeshStandardMaterial` meshes, so the sprites and point clouds become cone tiers, a
-  trunk and bulbs, and photos are unlit (black diffuse, the photo as emissive map) so they look the same
+  single-material `MeshStandardMaterial` meshes, so the sprites and point clouds become a trunk, bulbs
+  and fir branches. A plain cone looked like a plastic toy in a real room, so the foliage is drooping
+  branch cards with painted needles cut out by alpha (`branchTexture`, `branchGeometry`) around a
+  needled core, and photos are unlit (black diffuse, the photo as emissive map) so they look the same
   in both. The render loop runs through `renderer.setAnimationLoop` so it carries on inside a WebXR
   session. On an iPhone the USDZ is made ahead, after the intro, because Safari only lets a tap open
   Quick Look for a moment. three r160's exporter mistypes two shader inputs, which fails

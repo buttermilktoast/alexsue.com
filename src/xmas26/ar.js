@@ -3,10 +3,13 @@
 // this page's own renderer over the camera. Both show the same model, built here from the page's tree.
 //
 // The model is its own build rather than the page's tree: USDZ carries meshes with MeshStandardMaterial
-// only, so the needle haze, glows and fairy-light sprites become cone tiers, a trunk and little bulbs.
+// only, so the needle haze, glows and fairy-light sprites become fir branches, a trunk and little bulbs.
+// A solid cone read as a plastic toy in a real room (the first try), so the tree is built the way games
+// build trees: drooping branch cards with needles painted on and cut out by alpha, around a dark core.
 // Photos are unlit (black diffuse, the photo as the emissive map) so they read the same in a dim living
 // room as on the page, and Quick Look and three.js agree on how they look.
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /** Ground to the tip of the star, in metres: a real tree's height, so it stands in the room. */
 export const AR_HEIGHT = 1.8;
@@ -42,21 +45,21 @@ export async function arMode(nav = globalThis.navigator, doc = globalThis.docume
  *   lights    [{ pos: [x, y, z], color: [r, g, b] }] the fairy lights, in order along the strand
  *   star      { geometry, y }
  *   card      { front, back, w, h }                  textures and size, or null
+ *   branch    { card, fill }: branchTexture()'s fir branch and needle fill, or null for a bare core
  */
-export function buildArModel({ shape, polaroids, polaroidSize, lights = [], star, card }) {
+export function buildArModel({ shape, polaroids, polaroidSize, lights = [], star, card, branch = null }) {
   const { bottom, top, rBottom, rTop, ground } = shape;
   const inner = new THREE.Group();
   const helixR = (y) => rBottom + (rTop - rBottom) * THREE.MathUtils.clamp((y - bottom) / (top - bottom), 0, 1);
 
-  // Foliage: overlapping tiers, each a cone inside the photos' helix so no polaroid sinks into it.
-  const leaf = new THREE.MeshStandardMaterial({ color: 0x235236, roughness: 0.9, emissive: 0x0a1f14 });
-  const base = bottom - 0.15, apex = top + 0.2, TIERS = 5, tierH = (apex - base) * 0.42, step = (apex - base - tierH) / (TIERS - 1);
-  for (let k = 0; k < TIERS; k++) {
-    const yb = base + k * step, r = Math.max(0.15, helixR(yb) * 0.86);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, tierH, 32), leaf);
-    cone.position.y = yb + tierH / 2;
-    inner.add(cone);
-  }
+  // Foliage: a dark core, so the tree is shadowy inside instead of see-through, and whorls of
+  // drooping branches whose tips reach just short of the photos, so the photos hang in the tree.
+  const base = bottom - 0.15, apex = top + 0.2;
+  // The core is needled too: branches pointing at you are seen end-on, and it shows between them.
+  const core = new THREE.Mesh(new THREE.ConeGeometry(helixR(base) * 0.62, apex - base, 24), new THREE.MeshStandardMaterial({ color: branch ? 0xffffff : 0x10261a, map: branch?.fill ?? null, roughness: 1 }));
+  core.position.y = (base + apex) / 2;
+  inner.add(core);
+  if (branch) inner.add(new THREE.Mesh(branchGeometry(base, apex, helixR), new THREE.MeshStandardMaterial({ map: branch.card, alphaTest: 0.5, roughness: 0.85 })));
   const trunkH = base + 0.3 - ground;
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, trunkH, 16), new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.95 }));
   trunk.position.y = ground + trunkH / 2;
@@ -78,7 +81,7 @@ export function buildArModel({ shape, polaroids, polaroidSize, lights = [], star
 
   // Fairy lights: a bulb at every other light, on a wire through all of them.
   if (lights.length > 1) {
-    const bulb = new THREE.SphereGeometry(0.04, 10, 8), mats = new Map();
+    const bulb = new THREE.SphereGeometry(0.026, 10, 8), mats = new Map();
     lights.forEach((l, i) => {
       if (i % 2) return;
       const key = l.color.join();
@@ -91,13 +94,17 @@ export function buildArModel({ shape, polaroids, polaroidSize, lights = [], star
       inner.add(m);
     });
     const curve = new THREE.CatmullRomCurve3(lights.map((l) => new THREE.Vector3(...l.pos)));
-    inner.add(new THREE.Mesh(new THREE.TubeGeometry(curve, lights.length * 3, 0.008, 4), new THREE.MeshStandardMaterial({ color: 0x2c4a36, roughness: 0.8 })));
+    inner.add(new THREE.Mesh(new THREE.TubeGeometry(curve, lights.length * 3, 0.006, 4), new THREE.MeshStandardMaterial({ color: 0x2c4a36, roughness: 0.8 })));
   }
 
+  // The page's star is flat, and from the side of a tree you walk around it's a stick: two, crossed.
   if (star) {
-    const s = new THREE.Mesh(star.geometry, new THREE.MeshStandardMaterial({ color: 0xf6c768, emissive: 0xf2a83a, metalness: 0.5, roughness: 0.35 }));
-    s.position.y = star.y;
-    inner.add(s);
+    const gold = new THREE.MeshStandardMaterial({ color: 0xf6c768, emissive: 0xf2a83a, metalness: 0.5, roughness: 0.35 });
+    for (const turn of [0, Math.PI / 2]) {
+      const s = new THREE.Mesh(star.geometry, gold);
+      s.position.y = star.y; s.rotation.y = turn;
+      inner.add(s);
+    }
   }
 
   // The card stands on the floor at the front of the tree, under the lowest branches, leaning back a little.
@@ -123,6 +130,96 @@ export function buildArModel({ shape, polaroids, polaroidSize, lights = [], star
   return root;
 }
 
+// Every branch of the tree as one mesh. A branch is two cards crossed along it (so it has body from
+// any side), each card both ways round (USDZ has no double-sided materials), pointing out from the
+// trunk and drooping. Whorls every BRANCH_GAP up the trunk, each with as many branches as its width
+// needs, twisted from the whorl below so they don't line up in columns.
+const BRANCH_GAP = 0.15, BRANCH_PITCH = 0.42;
+function branchGeometry(base, apex, helixR) {
+  const card = new THREE.PlaneGeometry(1, 0.5).translate(0.5, 0, 0);
+  const back = card.clone();
+  back.index.array.reverse();   // the other winding faces the other way
+  back.attributes.normal.array.forEach((v, i, a) => (a[i] = -v));
+  const one = mergeGeometries([card, back]);
+  const parts = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), r = seeded(2026);
+  for (let y = base + 0.05, w = 0; y < apex - 0.25; y += BRANCH_GAP, w++) {
+    // A drooping tip ends lower down, where the tree is wider: reach for the photos' ring down there.
+    const tipY = y - helixR(y) * 0.33, reach = helixR(tipY) * 0.97, n = Math.max(3, Math.round((2 * Math.PI * reach) / BRANCH_PITCH));
+    for (let k = 0; k < n; k++) {
+      const theta = ((k + (w % 2) * 0.5) / n) * Math.PI * 2 + (r() - 0.5) * 0.3;
+      const droop = 0.22 + r() * 0.25, len = (reach / Math.cos(droop)) * (0.9 + r() * 0.12);
+      for (const roll of [0.6, -0.6]) {
+        e.set(roll + (r() - 0.5) * 0.3, theta, -droop, "YZX");
+        m.compose(new THREE.Vector3(0, y + (r() - 0.5) * 0.06, 0), q.setFromEuler(e), new THREE.Vector3(len, len, 1));
+        parts.push(one.clone().applyMatrix4(m));
+      }
+    }
+  }
+  return mergeGeometries(parts);
+}
+
+// A small seeded random, so the tree grows the same every time.
+function seeded(seed) {
+  return () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+/**
+ * The tree's needles, painted: `card` is a fir branch (a stem from the left edge to the right with side
+ * shoots, needles along both, shorter toward the tip) on a transparent ground for the alpha-cut branch
+ * cards; `fill` is needles all over, tiled around the core.
+ */
+export function branchTexture() {
+  return { card: branchCard(), fill: needleFill() };
+}
+function needleFill() {
+  const S = 256, cv = document.createElement("canvas");
+  cv.width = cv.height = S;
+  const c = cv.getContext("2d"), r = seeded(11), greens = ["#173d24", "#1d4a2b", "#24573a", "#2d6a40", "#12301d"];
+  c.fillStyle = "#132e1d"; c.fillRect(0, 0, S, S);
+  c.lineCap = "round";
+  for (let i = 0; i < 2600; i++) {
+    const x = r() * S, y = r() * S, a = Math.PI / 2 + (r() - 0.5) * 2.2, l = 8 + r() * 12;
+    c.strokeStyle = greens[Math.floor(r() * greens.length)]; c.lineWidth = 1.5 + r() * 1.5;
+    // Drawn again past each edge so the tile wraps without a seam.
+    for (const [dx, dy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
+      c.beginPath(); c.moveTo(x + dx, y + dy); c.lineTo(x + dx + Math.cos(a) * l, y + dy + Math.sin(a) * l); c.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(8, 6);
+  return t;
+}
+function branchCard() {
+  const W = 512, H = 256, cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const c = cv.getContext("2d"), r = seeded(7), cy = H / 2;
+  const greens = ["#1d4a2b", "#24573a", "#2d6a40", "#173d24", "#367a4a", "#2a5f37"];
+  c.lineCap = "round";
+  const tips = ["#4b8a55", "#5a9a5e", "#447f4c"];   // this year's growth, lighter, at the ends
+  const needles = (x0, y0, x1, y1, size) => {
+    const len = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+    for (let d = 0; d < len; d += 3) {
+      const x = x0 + ux * d, y = y0 + uy * d, nl = size * (1 - 0.55 * (d / len)) * (0.75 + r() * 0.4);
+      const pal = d / len > 0.78 && r() < 0.8 ? tips : greens;
+      for (const side of [1, -1]) {
+        const a = Math.atan2(uy, ux) + side * (0.75 + r() * 0.35);
+        c.strokeStyle = pal[Math.floor(r() * pal.length)]; c.lineWidth = 2 + r() * 1.5;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * nl, y + Math.sin(a) * nl); c.stroke();
+      }
+    }
+  };
+  // Side shoots first, so the main stem's needles lie over them.
+  for (let t = 0.12, side = 1; t < 0.85; t += 0.09, side = -side) {
+    const x = t * W, len = (1 - t) * H * 0.5 + 24, a = side * (0.6 + r() * 0.25);
+    needles(x, cy, x + Math.cos(a) * len, cy + Math.sin(a) * len, 20);
+  }
+  needles(4, cy, W - 6, cy, 26);
+  c.strokeStyle = "#3d2f1e"; c.lineWidth = 3; c.beginPath(); c.moveTo(0, cy); c.lineTo(W * 0.85, cy); c.stroke();
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 // A picture that shows as itself whatever the room's light: Quick Look and three.js both add the
 // emissive map at full strength over a black diffuse.
 function unlit(map) {
@@ -130,12 +227,13 @@ function unlit(map) {
 }
 
 /** Frees what buildArModel made. The photo and card textures are the page's own and stay. */
-export function disposeArModel(root) {
+export function disposeArModel(root, branch) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.geometry.dispose();
     o.material.dispose();
   });
+  branch?.card.dispose(); branch?.fill.dispose();
 }
 
 // ---------------------------------------------------------------------------------------------

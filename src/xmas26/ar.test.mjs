@@ -41,7 +41,7 @@ function model({ withCard = true, n = 12 } = {}) {
   const lights = Array.from({ length: 40 }, (_, k) => ({ pos: [Math.sin(k), -0.2 + k * 0.08, Math.cos(k)], color: [1, 0.72, 0.36] }))
   const star = { geometry: new THREE.BoxGeometry(0.48, 0.48, 0.09), y: 3.68 }
   const card = withCard ? { front: tex, back: tex, w: 1.54, h: 1.1 } : null
-  return buildArModel({ shape: { bottom: -0.2, top: 3.3, rBottom: 1.95, rTop: 0.2, ground: -1.67 }, polaroids, polaroidSize: [0.42, 0.51], lights, star, card })
+  return buildArModel({ shape: { bottom: -0.2, top: 3.3, rBottom: 1.95, rTop: 0.2, ground: -1.67 }, polaroids, polaroidSize: [0.42, 0.51], lights, star, card, branch: { card: new THREE.Texture(), fill: new THREE.Texture() } })
 }
 
 test('buildArModel: a real tree\'s height, standing on the floor', () => {
@@ -92,4 +92,14 @@ test('fixUsda: retypes the texture reader inputs that fail usdchecker --arkit, a
     'token inputs:sourceColorSpace = "sRGB"',
     'token outputs:surface',
   ].join('\n'))
+})
+
+test('buildArModel: branches are one alpha-cut mesh, out to the photos\' ring with a fir\'s skirt, not a bush', () => {
+  const cut = []
+  model().traverse((o) => { if (o.isMesh && o.material.alphaTest > 0) cut.push(o) })
+  assert.equal(cut.length, 1)
+  const pos = cut[0].geometry.attributes.position
+  let reach = 0
+  for (let i = 0; i < pos.count; i++) reach = Math.max(reach, Math.hypot(pos.getX(i), pos.getZ(i)))
+  assert.ok(reach > 1.95 * 0.95 && reach < 1.95 * 1.12, `branches reach ${reach}`)
 })
