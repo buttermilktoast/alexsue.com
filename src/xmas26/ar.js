@@ -14,8 +14,14 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-/** Floor to the tip of the star, in metres: a real tree's height, so it stands in the room. */
+/** Floor to the tip of the star, in metres, on Android (WebXR): a real tree's height, so it stands in the room. */
 export const AR_HEIGHT = 1.8;
+/**
+ * The same on an iPhone (AR Quick Look): smaller, so it lands easily on a floor or a coffee table and the
+ * whole tree fits the phone's view while it's being placed. Tried on a phone: 0.9 m looked a little small,
+ * 1.2 m a little big. Quick Look lets people pinch it bigger.
+ */
+export const QUICK_LOOK_HEIGHT = 1;
 /** Page units to metres: the scale that stands the page's tree from `ground` to `top` at AR_HEIGHT. */
 export const arScale = (ground, top) => AR_HEIGHT / (top - ground);
 
@@ -80,7 +86,7 @@ export function buildFoliage(shape, branch) {
 export const cardSpot = ({ ground, rBottom }, h) => ({ y: ground + h / 2 + 0.005, z: rBottom * 0.95, lean: -0.08 });
 
 /**
- * The tree as a USDZ-ready model for Quick Look, in metres, standing on y = 0 and facing +z (the card's
+ * The tree as a USDZ-ready model for Quick Look, in metres (QUICK_LOOK_HEIGHT tall), standing on y = 0 and facing +z (the card's
  * side). In the page's units:
  *   shape     { bottom, top, rBottom, rTop, ground }  the helix cone and the floor
  *   polaroids [{ texture, pos, quat, scale }]        each photo's resting pose
@@ -150,7 +156,7 @@ export function buildArModel({ shape, polaroids, polaroidSize, lights = [], star
 
   // Into metres, with the floor at 0.
   const box = new THREE.Box3().setFromObject(inner);
-  const s = AR_HEIGHT / (box.max.y - shape.ground);
+  const s = QUICK_LOOK_HEIGHT / (box.max.y - shape.ground);
   inner.position.y = -shape.ground;
   const root = new THREE.Group();
   root.add(inner);
@@ -292,6 +298,16 @@ function fixUsdz(bytes, { unzipSync, zipSync, strToU8, strFromU8 }) {
     offset = file.length;
   }
   return zipSync(files, { level: 0 });
+}
+
+/**
+ * The model's address with Quick Look's banner parameters, for a hint inside Quick Look. Apple documents
+ * them for https: models; whether Quick Look reads them off a blob: address is untested.
+ */
+export const QUICK_LOOK_BANNER = { checkoutTitle: "The Sue family's tree", checkoutSubtitle: "Drag to move · Pinch to resize" };
+export function quickLookUrl(url, banner = QUICK_LOOK_BANNER) {
+  const hash = Object.entries(banner).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+  return hash ? `${url.split("#")[0]}#${hash}` : url;
 }
 
 /**

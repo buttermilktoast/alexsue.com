@@ -8,7 +8,7 @@ import "./style.css";
 import { initAnalytics } from "../analytics.js";
 import { API_BASE, YEAR, TREE_PHOTOS, fetchCard, photosFromApi, createPhotoHistory, cardFaces, dayOf, previewLabel, cleanName, codeFromSearch, recipientFromApi, withoutCode, durationText, reactionsFromApi, createReactionMemory, postReaction, splitReactions, reactionRow, reactionTally, REACTION_EMOJI, REACTION_NAMES } from "./data.js";
 import { HAND, DISPLAY, BODY, SAMPLE_PHOTOS, paintSample, sampleCard, rng, hash, lin, drawCover, sizeOf } from "./samples.js";
-import { arMode, buildArModel, disposeArModel, usdzBlob, openQuickLook, createArStage, startWebXR, arScale, arPointSize, buildFoliage, branchTexture, cardSpot } from "./ar.js";
+import { arMode, buildArModel, disposeArModel, usdzBlob, openQuickLook, quickLookUrl, createArStage, startWebXR, arScale, arPointSize, buildFoliage, branchTexture, cardSpot } from "./ar.js";
 
 // A personal link (?to=auntiesu) greets that person and shows the family's note to them.
 const TO = codeFromSearch(location.search);
@@ -981,7 +981,7 @@ function pickCoach(room) {
 function updateCoach(now) {
   if (!introDone) coach.after = now + 1200;   // let the tree settle first
   const show = !tapped && introDone && now > coach.after && !cardMode && !flying && activeMonth < 0 && !overlayOpen()
-    && $("hello").hidden && $("note").hidden && $("waitlist").hidden && !helloPending;
+    && $("hello").hidden && $("note").hidden && $("waitlist").hidden && $("ar-howto").hidden && !helloPending;
   if (!show) { if (coach.i >= 0) { coach.i = -1; coachEl.classList.add("off"); } return; }
   const room = coachRoom(), was = coach.i;
   if (coach.i < 0 || facing(pols[coach.i].mesh) < 0.45 || !inRoom(toScreen(coachV.copy(pols[coach.i].mesh.position)), room)) coach.i = pickCoach(room);
@@ -1116,9 +1116,10 @@ document.addEventListener("keydown", (e) => {
     if (!$("hello").hidden) $("hello-skip").click();
     else if (!$("note").hidden) closeNote();
     else if (!$("waitlist").hidden) $("wl-close").click();
+    else if (!$("ar-howto").hidden) closeArHowto();
     else if (!$("collage").hidden) $("collage-close").click();
   } else if (e.key.toLowerCase() === "h" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest("input, textarea")
-    && $("collage").hidden && $("hello").hidden && $("note").hidden && $("waitlist").hidden) {
+    && $("collage").hidden && $("hello").hidden && $("note").hidden && $("waitlist").hidden && $("ar-howto").hidden) {
     setChromeHidden(!chromeHidden);
   }
 });
@@ -1194,7 +1195,7 @@ function askWhenSettled() {
   let since = 0;
   const timer = setInterval(() => {
     const calm = introDone && !cardMode && !flying && !overlayOpen()
-      && $("hello").hidden && $("note").hidden && $("waitlist").hidden;
+      && $("hello").hidden && $("note").hidden && $("waitlist").hidden && $("ar-howto").hidden;
     if (!calm) { since = 0; return; }
     since ||= performance.now();
     if (performance.now() - since < ASK_AFTER) return;
@@ -1434,15 +1435,33 @@ function sizeForAr(projection) {
   lights.size = AR_LIFT * arPointSize(lights.userData.pageSize, { scale: AR_SCALE, pageTanHalf: PAGE_TAN_HALF, projection5: projection.elements[5] });
 }
 
+// Quick Look gives no instructions of its own, so the first time, a sheet says how to place the tree and
+// move it. Its "Open in AR" calls openAr straight from its own tap, so iOS still counts the opening as
+// the visitor's doing. The file is started when the sheet opens, so it's ready by the time they've read it.
+const AR_HOWTO_KEY = "xmas26-ar-howto";
+function openArHowto() {
+  $("ar-howto").hidden = false; holdRotation(0);
+  usdzUrl().catch(() => {});
+  $("arh-open").focus();
+}
+function closeArHowto() { $("ar-howto").hidden = true; holdRotation(3000); $("btn-ar").focus(); }
+$("arh-close").addEventListener("click", closeArHowto);
+$("arh-open").addEventListener("click", () => {
+  remember(AR_HOWTO_KEY);
+  $("ar-howto").hidden = true; holdRotation(3000);
+  openAr();
+});
+
 async function openAr() {
   const btn = $("btn-ar");
   if (btn.getAttribute("aria-busy") === "true" || arSession) return;
+  if (arKind === "quicklook" && !remembered(AR_HOWTO_KEY)) return openArHowto();
   btn.setAttribute("aria-busy", "true");
   const label = $("btn-ar-label"), text = label.textContent;
   try {
     if (arKind === "quicklook") {
       label.textContent = "Getting the tree ready…";
-      openQuickLook(await usdzUrl());
+      openQuickLook(quickLookUrl(await usdzUrl()));
     } else {
       // The page's own tree and card go into the room, with branches; the first time they're stood on the
       // floor the page's intro plays there. The photo viewer (and its reactions) goes over the camera with the AR

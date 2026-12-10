@@ -177,7 +177,8 @@ initializer with the dashboard. The design and the API live in the **merryroll**
   masthead, dock and version stamp, and turns into a collapse button that brings them back, so nothing covers the tree; `framing()` then reserves no room for them, and a view at
   home glides to fill the screen. It isn't remembered, so the next visit opens with the greeting.
 - **In your room (AR):** `src/xmas26/ar.js` stands the family's tree on the visitor's floor, star tip
-  `AR_HEIGHT` (1.8 m) up: the page's photo spiral, lights, star and card on a fir tree of drooping
+  `AR_HEIGHT` (1.8 m) up on Android and `QUICK_LOOK_HEIGHT` (1 m) on an iPhone, so it lands easily on a floor
+  or coffee table (Quick Look lets people pinch it bigger): the page's photo spiral, lights, star and card on a fir tree of drooping
   branches. Three looks were tried on a phone: a solid cone read as a plastic toy, and the page's own
   needle haze read as empty in a lit room (the page's dark background does half its work), so the
   branches stay. They're built as games build trees (`buildFoliage`, shared by both phones): cards with
@@ -200,7 +201,9 @@ initializer with the dashboard. The design and the API live in the **merryroll**
   **iPhone** (AR Quick Look; Safari has no WebXR AR): `buildArModel` makes the same tree as a USDZ,
   which carries only single-material `MeshStandardMaterial` meshes: the light sprites become bulbs on a
   wire, the star is two crossed, and photos are unlit (black diffuse, the photo as emissive map). It's
-  made ahead, after the intro, because Safari only lets a tap open Quick Look for a moment. three
+  made ahead, after the intro, because Safari only lets a tap open Quick Look for a moment. Quick Look
+  gives no instructions, so the first tap (`xmas26-ar-howto`) opens a how-to sheet (`#ar-howto`) whose
+  "Open in AR" tap is the one that opens Quick Look; `quickLookUrl` adds Quick Look's banner parameters. three
   r160's exporter mistypes two shader inputs, which fails `usdchecker --arkit`; `fixUsda` retypes them.
   Check a change with `usdchecker --arkit` (macOS ships it) on a file exported from the page. Nothing
   from the camera leaves the phone.

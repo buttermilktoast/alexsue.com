@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { AR_HEIGHT, quickLookCandidate, arMode, buildArModel, buildFoliage, cardSpot, fixUsda, pickPhoto, arScale, arPointSize } from './ar.js'
+import { QUICK_LOOK_HEIGHT, quickLookUrl, quickLookCandidate, arMode, buildArModel, buildFoliage, cardSpot, fixUsda, pickPhoto, arScale, arPointSize } from './ar.js'
 
 const SAFARI_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1'
 const CHROME_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/142.0 Mobile/15E148 Safari/604.1'
@@ -45,10 +45,10 @@ function model({ withCard = true, n = 12 } = {}) {
   return buildArModel({ shape: SHAPE, polaroids, polaroidSize: [0.42, 0.51], lights, star, card, branch: { card: new THREE.Texture(), fill: new THREE.Texture() } })
 }
 
-test('buildArModel: a real tree\'s height, standing on the floor', () => {
+test('buildArModel: Quick Look\'s height (a floor or a coffee table), standing on the floor', () => {
   for (const withCard of [true, false]) {
     const box = new THREE.Box3().setFromObject(model({ withCard }))
-    assert.ok(Math.abs(box.max.y - AR_HEIGHT) < 1e-6, `top ${box.max.y}`)
+    assert.ok(Math.abs(box.max.y - QUICK_LOOK_HEIGHT) < 1e-6, `top ${box.max.y}`)
     assert.ok(Math.abs(box.min.y) < 0.01, `bottom ${box.min.y}`)
   }
 })
@@ -143,4 +143,10 @@ test('arPointSize: a glowing point keeps its size against the tree, however the 
   const onScreen = (worldOrPointSize, isPoint, fov) => isPoint ? worldOrPointSize : worldOrPointSize / tan(fov)   // relative to screen height at a set distance
   assert.ok(Math.abs(onScreen(size, true, 65) / onScreen(0.42 * scale, false, 65) - onScreen(0.13, true, 42) / onScreen(0.42, false, 42)) < 1e-9, 'a light beside a polaroid looks as it does on the page')
   assert.ok(size < 0.13 / 4, `${size}: the page's size would be over four times too big`)
+})
+
+test('quickLookUrl: the banner parameters go in the fragment, encoded, replacing any there', () => {
+  const url = quickLookUrl('blob:https://alexsue.com/abc#old', { checkoutTitle: "The Sue family's tree", checkoutSubtitle: 'Drag to move · Pinch to resize' })
+  assert.equal(url, "blob:https://alexsue.com/abc#checkoutTitle=The%20Sue%20family's%20tree&checkoutSubtitle=Drag%20to%20move%20%C2%B7%20Pinch%20to%20resize")
+  assert.equal(quickLookUrl('blob:x', {}), 'blob:x')
 })

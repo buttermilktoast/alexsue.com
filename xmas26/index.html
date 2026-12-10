@@ -155,6 +155,16 @@
   <div class="row"><button class="pill primary" id="note-open" type="button">Open the card</button></div>
 </div>
 
+<!-- iPhone only, the first time "In your room" is tapped: how to place the tree in AR Quick Look. -->
+<div class="sheet" id="ar-howto" hidden role="dialog" aria-modal="true" aria-labelledby="arh-title" aria-describedby="arh-how">
+  <button class="round close" id="arh-close" type="button" aria-label="Close">✕</button>
+  <h2 id="arh-title">The tree, in your room</h2>
+  <p id="arh-how">Point at the floor and move your phone slowly until the tree drops.</p>
+  <p class="arh-moves">Drag to move · Twist with two fingers to turn · Pinch to resize</p>
+  <p>If it lifts off and floats in front of you, your phone has lost the floor: point back at it and the tree lands again. Move slowly and keep some floor in view.</p>
+  <div class="row"><button class="pill primary" id="arh-open" type="button">Open in AR</button></div>
+</div>
+
     <script type="module" src="/src/xmas26/main.js"></script>
   </body>
 </html>
