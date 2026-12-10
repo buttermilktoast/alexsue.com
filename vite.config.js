@@ -7,6 +7,7 @@ function redirectDirectoryRoutes({ middlewares }) {
     const location = request.url
       ?.replace(/^\/(?:colour|color\/?)(?=\?|$)/, '/colour/')
       .replace(/^\/home(?=\?|$)/, '/home/')
+      .replace(/^\/xmas26\/threads(?=\?|$)/, '/xmas26/threads/')
     if (location && location !== request.url) {
       response.writeHead(302, { Location: location }).end()
       return
